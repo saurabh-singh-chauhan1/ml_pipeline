@@ -6,7 +6,31 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import {
+  Command,
+  Sparkles,
+  GitBranch,
+  Star,
+  GitFork,
+  Files,
+  FolderTree,
+  ArrowLeft,
+  ExternalLink,
+  CheckCircle2,
+  FileText,
+  AlertTriangle,
+} from "lucide-react";
 import "./App.css";
+
+const LANGUAGE_COLORS = [
+  "#635bff",
+  "#8b5cf6",
+  "#06b6d4",
+  "#10b981",
+  "#f59e0b",
+  "#ef4444",
+  "#ec4899",
+];
 
 function App() {
   const [repoUrl, setRepoUrl] = useState("");
@@ -14,6 +38,12 @@ function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [history, setHistory] = useState([]);
+
+  const topLanguages = data
+    ? Object.entries(data.statistics.languages || {})
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, LANGUAGE_COLORS.length)
+    : [];
 
   useEffect(() => {
   fetch("http://localhost:8000/api/history")
@@ -90,7 +120,9 @@ function App() {
       {/* Header */}
       <header className="header">
         <div className="logo">
-          <div className="logo-icon">⌘</div>
+          <div className="logo-icon">
+            <Command size={18} />
+          </div>
           <span>CodeLens</span>
         </div>
 
@@ -103,7 +135,8 @@ function App() {
       {!data && (
         <main className="hero">
           <div className="hero-badge">
-            ✦ Analyze any public GitHub repository
+            <Sparkles size={14} />
+            Analyze any public GitHub repository
           </div>
 
           <h1>
@@ -118,10 +151,13 @@ function App() {
           </p>
 
           <div className="search-box">
-            <span className="github-icon">◉</span>
+            <span className="github-icon">
+              <GitBranch size={18} />
+            </span>
 
             <input
               type="text"
+              aria-label="GitHub repository URL"
               placeholder="https://github.com/facebook/react"
               value={repoUrl}
               onChange={(e) => setRepoUrl(e.target.value)}
@@ -177,8 +213,9 @@ function App() {
             </strong>
 
             <p>
-              ⭐ {item.stars?.toLocaleString()} &nbsp; • &nbsp;
-              📁 {item.total_files?.toLocaleString()} files
+              <Star size={12} /> {item.stars?.toLocaleString()}
+              <span className="dot">•</span>
+              <FileText size={12} /> {item.total_files?.toLocaleString()} files
             </p>
           </div>
 
@@ -207,12 +244,13 @@ function App() {
             className="back-button"
             onClick={() => setData(null)}
           >
-            ← Analyze another repository
+            <ArrowLeft size={15} />
+            Analyze another repository
           </button>
 
           <section className="repo-header">
 
-            <div>
+            <div className="repo-header-info">
               <div className="repo-label">
                 GITHUB REPOSITORY
               </div>
@@ -235,16 +273,29 @@ function App() {
               target="_blank"
               rel="noreferrer"
             >
-              View on GitHub ↗
+              View on GitHub
+              <ExternalLink size={15} />
             </a>
 
           </section>
+
+          {data.tree_truncated && (
+            <div className="truncation-warning">
+              <AlertTriangle size={16} />
+              This repository is too large for GitHub to return in a
+              single listing. File counts, language breakdown and
+              largest files below are based on a partial, truncated
+              file tree and may be incomplete.
+            </div>
+          )}
 
           {/* Stats */}
           <section className="stats-grid">
 
             <div className="stat-card">
-              <span>⭐</span>
+              <span className="stat-icon stat-icon-amber">
+                <Star size={18} />
+              </span>
               <div>
                 <p>Stars</p>
                 <strong>
@@ -254,7 +305,9 @@ function App() {
             </div>
 
             <div className="stat-card">
-              <span>🍴</span>
+              <span className="stat-icon stat-icon-purple">
+                <GitFork size={18} />
+              </span>
               <div>
                 <p>Forks</p>
                 <strong>
@@ -264,7 +317,9 @@ function App() {
             </div>
 
             <div className="stat-card">
-              <span>📁</span>
+              <span className="stat-icon stat-icon-blue">
+                <Files size={18} />
+              </span>
               <div>
                 <p>Total Files</p>
                 <strong>
@@ -274,7 +329,9 @@ function App() {
             </div>
 
             <div className="stat-card">
-              <span>📂</span>
+              <span className="stat-icon stat-icon-green">
+                <FolderTree size={18} />
+              </span>
               <div>
                 <p>Directories</p>
                 <strong>
@@ -298,13 +355,10 @@ function App() {
     <ResponsiveContainer width="100%" height={300}>
       <PieChart>
         <Pie
-          data={Object.entries(data.statistics.languages || {})
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 7)
-            .map(([name, value]) => ({
-              name,
-              value,
-            }))}
+          data={topLanguages.map(([name, value]) => ({
+            name,
+            value,
+          }))}
           cx="50%"
           cy="50%"
           innerRadius={75}
@@ -312,23 +366,12 @@ function App() {
           paddingAngle={3}
           dataKey="value"
         >
-          {Object.entries(data.statistics.languages || {})
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 7)
-            .map((_, index) => (
-              <Cell
-                key={`cell-${index}`}
-                fill={[
-                  "#635bff",
-                  "#8b5cf6",
-                  "#06b6d4",
-                  "#10b981",
-                  "#f59e0b",
-                  "#ef4444",
-                  "#ec4899",
-                ][index]}
-              />
-            ))}
+          {topLanguages.map((_, index) => (
+            <Cell
+              key={`cell-${index}`}
+              fill={LANGUAGE_COLORS[index]}
+            />
+          ))}
         </Pie>
 
         <Tooltip />
@@ -389,28 +432,31 @@ function App() {
               </div>
 
               <div className="language-list">
-                {Object.entries(data.statistics.languages || {})
-                  .sort((a, b) => b[1] - a[1])
-                  .slice(0, 8)
-                  .map(([extension, count]) => (
-                    <div className="language-row" key={extension}>
-                      <span>{extension}</span>
+                {topLanguages.map(([extension, count], index) => (
+                  <div className="language-row" key={extension}>
+                    <span>
+                      <span
+                        className="language-dot"
+                        style={{
+                          background: LANGUAGE_COLORS[index],
+                        }}
+                      />
+                      {extension}
+                    </span>
 
-                      <div className="bar-container">
-                        <div
-                          className="bar"
-                          style={{
-                            width: `${Math.min(
-                              count * 5,
-                              100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-
-                      <strong>{count}</strong>
+                    <div className="bar-container">
+                      <div
+                        className="bar"
+                        style={{
+                          width: `${Math.min(count * 5, 100)}%`,
+                          background: LANGUAGE_COLORS[index],
+                        }}
+                      />
                     </div>
-                  ))}
+
+                    <strong>{count}</strong>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -451,7 +497,8 @@ function App() {
 </section>
 
 <div className="analyzed-note">
-            ✓ Analysis completed successfully
+            <CheckCircle2 size={15} />
+            Analysis completed successfully
           </div>
 
         </main>

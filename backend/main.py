@@ -1,3 +1,6 @@
+from datetime import datetime
+
+import httpx
 from database import engine, Base, SessionLocal
 from models import RepositoryAnalysis
 from fastapi import FastAPI, HTTPException
@@ -39,9 +42,33 @@ def health_check():
         "service": "backend",
     }
 
+
+def _handle_github_error(exc: httpx.HTTPStatusError):
+    status = exc.response.status_code
+
+    if status == 403:
+        raise HTTPException(
+            status_code=403,
+            detail="GitHub API rate limit reached. Please try again later.",
+        )
+
+    if status == 401:
+        raise HTTPException(
+            status_code=401,
+            detail="GitHub authentication failed. Please check the API configuration.",
+        )
+
+    raise HTTPException(
+        status_code=502,
+        detail="GitHub API request failed.",
+    )
+
 @app.get("/api/repository/{owner}/{repo}")
 async def repository_info(owner: str, repo: str):
-    repository = await get_repository(owner, repo)
+    try:
+        repository = await get_repository(owner, repo)
+    except httpx.HTTPStatusError as exc:
+        _handle_github_error(exc)
 
     if repository is None:
         raise HTTPException(
@@ -63,7 +90,10 @@ async def repository_info(owner: str, repo: str):
 
 @app.get("/api/analyze/{owner}/{repo}")
 async def analyze(owner: str, repo: str):
-    analysis = await analyze_repository(owner, repo)
+    try:
+        analysis = await analyze_repository(owner, repo)
+    except httpx.HTTPStatusError as exc:
+        _handle_github_error(exc)
 
     if analysis is None:
         raise HTTPException(
@@ -77,16 +107,25 @@ async def analyze(owner: str, repo: str):
         repository = analysis["repository"]
         statistics = analysis["statistics"]
 
-        record = RepositoryAnalysis(
-            owner=owner,
-            repo=repo,
-            stars=repository["stars"],
-            forks=repository["forks"],
-            total_files=statistics["total_files"],
-            total_directories=statistics["total_directories"],
+        record = (
+            db.query(RepositoryAnalysis)
+            .filter(
+                RepositoryAnalysis.owner == owner,
+                RepositoryAnalysis.repo == repo,
+            )
+            .first()
         )
 
-        db.add(record)
+        if record is None:
+            record = RepositoryAnalysis(owner=owner, repo=repo)
+            db.add(record)
+
+        record.stars = repository["stars"]
+        record.forks = repository["forks"]
+        record.total_files = statistics["total_files"]
+        record.total_directories = statistics["total_directories"]
+        record.analyzed_at = datetime.utcnow()
+
         db.commit()
 
     finally:

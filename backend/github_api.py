@@ -1,4 +1,5 @@
 import os
+import time
 from collections import Counter
 
 import httpx
@@ -8,6 +9,29 @@ load_dotenv()
 
 GITHUB_API_URL = "https://api.github.com"
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+
+CACHE_TTL_SECONDS = 600
+
+_cache = {}
+
+
+def _get_cached(key):
+    entry = _cache.get(key)
+
+    if entry is None:
+        return None
+
+    cached_at, value = entry
+
+    if time.time() - cached_at > CACHE_TTL_SECONDS:
+        del _cache[key]
+        return None
+
+    return value
+
+
+def _set_cached(key, value):
+    _cache[key] = (time.time(), value)
 
 
 def get_headers():
@@ -22,6 +46,12 @@ def get_headers():
 
 
 async def get_repository(owner: str, repo: str):
+    cache_key = f"repo:{owner}/{repo}"
+    cached = _get_cached(cache_key)
+
+    if cached is not None:
+        return cached
+
     url = f"{GITHUB_API_URL}/repos/{owner}/{repo}"
 
     async with httpx.AsyncClient(follow_redirects=True) as client:
@@ -35,10 +65,19 @@ async def get_repository(owner: str, repo: str):
 
     response.raise_for_status()
 
-    return response.json()
+    data = response.json()
+    _set_cached(cache_key, data)
+
+    return data
 
 
 async def analyze_repository(owner: str, repo: str):
+    cache_key = f"analyze:{owner}/{repo}"
+    cached = _get_cached(cache_key)
+
+    if cached is not None:
+        return cached
+
     repository = await get_repository(owner, repo)
 
     if repository is None:
@@ -95,7 +134,7 @@ async def analyze_repository(owner: str, repo: str):
         reverse=True,
     )[:10]
 
-    return {
+    result = {
         "repository": {
             "name": repository["name"],
             "full_name": repository["full_name"],
@@ -124,3 +163,7 @@ async def analyze_repository(owner: str, repo: str):
         ],
         "tree_truncated": tree_data.get("truncated", False),
     }
+
+    _set_cached(cache_key, result)
+
+    return result
